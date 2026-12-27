@@ -1,5 +1,5 @@
 node_modules/
 dist/
-assets/
-index.html
+/assets/
+/index.html
 *.zip
