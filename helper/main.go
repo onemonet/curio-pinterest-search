@@ -21,6 +21,7 @@ package main
 
 import (
 	"bytes"
+	"net"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -71,6 +72,13 @@ func main() {
 		fail(0, err.Error())
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// Short, staged network deadlines: a dead proxy or unreachable
+	// Pinterest must fail in seconds (Eagle searches in seconds via the
+	// system proxy), never hang the plugin UI.
+	transport.DialContext = (&net.Dialer{Timeout: 8 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = 8 * time.Second
+	transport.ResponseHeaderTimeout = 15 * time.Second
+	transport.ExpectContinueTimeout = 2 * time.Second
 	if proxyURL != nil {
 		transport.Proxy = http.ProxyURL(proxyURL)
 		proxyHint = proxyURL.Redacted() + " (" + source + ")"
@@ -78,7 +86,8 @@ func main() {
 		transport.Proxy = nil
 		proxyHint = source
 	}
-	client := &http.Client{Timeout: 45 * time.Second, Transport: transport}
+	client := &http.Client{Timeout: 25 * time.Second, Transport: transport}
+	fmt.Fprintln(os.Stderr, "proxy: "+proxyHint)
 	if len(req.Probe) > 0 {
 		probe(client, req.Probe)
 		return
@@ -115,10 +124,12 @@ func search(client *http.Client, req request) {
 		fail(0, err.Error())
 	}
 	httpReq.Header.Set("Content-Type", w.FormDataContentType())
+	fmt.Fprintln(os.Stderr, "connecting api.pinterest.com")
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		fail(0, networkError(err))
 	}
+	fmt.Fprintf(os.Stderr, "status %d\n", resp.StatusCode)
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {

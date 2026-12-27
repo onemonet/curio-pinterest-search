@@ -7,6 +7,8 @@ import { LIMITS } from './lib/config.ts'
 import { pinPageUrl, type Pin } from './lib/engine.ts'
 import { searchPinterest, originalImageUrl } from './lib/helper.ts'
 import { toSearchJpeg, type Crop } from './lib/image.ts'
+import { SearchCancelledError, withTimeout } from './lib/timeout.ts'
+import type { MessageKey } from './locales/zh-CN.ts'
 
 interface Source {
   key: string
@@ -20,6 +22,9 @@ interface Source {
   bookmark: string
   state: 'idle' | 'loading' | 'done' | 'error'
   error: string
+  stage: MessageKey
+  detail: string
+  startedAt: number
   searchedJpeg?: Blob // kept for pagination (same image/crop)
 }
 
@@ -34,12 +39,22 @@ const previewBox = ref<HTMLElement | null>(null)
 const sentinel = ref<HTMLElement | null>(null)
 let seq = 0
 let observer: IntersectionObserver | null = null
+const controllers = new Map<string, AbortController>()
+const now = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | null = null
+function elapsedSec(source: Source) {
+  return Math.max(0, Math.floor((now.value - source.startedAt) / 1000))
+}
+function cancelSearch(source: Source) {
+  controllers.get(source.key)?.abort()
+}
 
 const active = computed(() => sources.value.find(s => s.key === activeKey.value) ?? null)
 
 function addSource(partial: Partial<Source> & { name: string; thumbUrl: string; previewUrl: string }) {
   const source: Source = {
-    key: 's' + (++seq), results: [], bookmark: '', state: 'idle', error: '', ...partial,
+    key: 's' + (++seq), results: [], bookmark: '', state: 'idle', error: '',
+    stage: 'stage.uploading', detail: '', startedAt: 0, ...partial,
   }
   sources.value.push(source)
   if (!activeKey.value) activeKey.value = source.key
@@ -92,24 +107,50 @@ function removeSource(source: Source) {
 
 async function sourceBlob(source: Source): Promise<Blob> {
   if (source.blob) return source.blob
-  if (source.itemId) return curio.item.file({ id: source.itemId })
+  if (source.itemId)
+    return withTimeout(curio.item.file({ id: source.itemId }), LIMITS.fileTimeoutMs, 'stage.reading')
   throw new Error(t('error.notImage'))
 }
 
 async function search(source: Source, useCrop: boolean) {
   if (source.state === 'loading') return
+  const controller = new AbortController()
+  controllers.set(source.key, controller)
   source.state = 'loading'
   source.error = ''
+  source.detail = ''
+  source.startedAt = Date.now()
+  now.value = Date.now()
   try {
-    const jpeg = await toSearchJpeg(await sourceBlob(source), useCrop ? crop.value : null)
+    source.stage = 'stage.reading'
+    const blob = await sourceBlob(source)
+    if (controller.signal.aborted) throw new SearchCancelledError()
+    source.stage = 'stage.converting'
+    const jpeg = await withTimeout(
+      toSearchJpeg(blob, useCrop ? crop.value : null), LIMITS.jpegTimeoutMs, 'stage.converting')
     source.searchedJpeg = jpeg
-    const page = await searchPinterest(jpeg)
+    if (controller.signal.aborted) throw new SearchCancelledError()
+    source.stage = 'stage.uploading'
+    const page = await searchPinterest(jpeg, '', {
+      signal: controller.signal,
+      onProgress: line => { source.detail = line },
+    })
     source.results = page.results
     source.bookmark = page.bookmark
     source.state = 'done'
   } catch (e) {
-    source.state = 'error'
-    source.error = message(e)
+    if (e instanceof SearchCancelledError) {
+      source.state = source.results.length ? 'done' : 'idle'
+      source.error = ''
+      notice.value = t('error.cancelled')
+    } else {
+      source.state = 'error'
+      source.error = message(e)
+    }
+  } finally {
+    controllers.delete(source.key)
+    source.detail = ''
+    if (source.state === 'loading') source.state = 'idle' // never stick on loading
   }
 }
 
@@ -231,6 +272,7 @@ function onPaste(event: ClipboardEvent) {
 }
 
 onMounted(async () => {
+  ticker = setInterval(() => { if (sources.value.some(x => x.state === 'loading')) now.value = Date.now() }, 250)
   window.addEventListener('keydown', onKey)
   window.addEventListener('paste', onPaste)
   await loadSelection()
@@ -241,6 +283,8 @@ onMounted(async () => {
   if (sentinel.value) observer.observe(sentinel.value)
 })
 onBeforeUnmount(() => {
+  if (ticker) clearInterval(ticker)
+  controllers.forEach(c => c.abort())
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('paste', onPaste)
   observer?.disconnect()
@@ -303,7 +347,11 @@ onBeforeUnmount(() => {
       <template v-if="active">
         <div class="results-head">
           <span v-if="active.state === 'done'" class="muted">{{ t('result.count', { n: active.results.length }) }}</span>
-          <span v-else-if="active.state === 'loading'" class="muted">{{ t('result.loading') }}</span>
+          <span v-else-if="active.state === 'loading'" class="muted">
+            {{ t('stage.progress', { stage: t(active.stage), sec: elapsedSec(active) }) }}
+            <span v-if="active.detail" class="detail">{{ active.detail }}</span>
+            <Button size="small" text :label="t('result.cancel')" @click="cancelSearch(active)" />
+          </span>
         </div>
         <div v-if="active.state === 'error'" class="pad">
           <p class="notice">{{ active.error }}</p>
@@ -379,6 +427,7 @@ onBeforeUnmount(() => {
 .pin-actions button:disabled { opacity: .6; cursor: default; }
 .sentinel { height: 1px; }
 .muted { color: var(--text-muted); font-size: 13px; }
+.detail { margin-left: 8px; font-size: 12px; opacity: .75; }
 .pad { padding: 8px 4px; }
 .notice { color: var(--danger); font-size: 13px; padding: 8px 4px; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: flex; flex-direction: column;

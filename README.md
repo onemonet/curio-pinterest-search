@@ -7,7 +7,7 @@ Pinterest visual search for Curio: search by selected image, crop-to-search, mas
 ## 安装 Install
 
 1. 下载本仓库（或 Release zip），解压到任意文件夹。Download and unzip.
-2. 在 Curio 插件设置中添加该文件夹，Allow 全部权限（包含 **exec**，用于运行插件自带的上传助手）。Add the folder in Curio plugin settings and allow all permissions, including **exec**.
+2. 在 Curio 插件设置中添加该文件夹，Allow 全部权限（包含 **exec** 运行上传助手、**library.read** 接收助手进度/取消任务；升级后如提示重新 Allow 请确认）。Add the folder in Curio plugin settings and allow all permissions, including **exec**.
 3. 在库中选中图片，右键选中的图片 → 插件 → Pinterest 以图找图，或从 Plugins 菜单打开独立窗口，进入即自动搜索当前图片（点「载入选中图片」、拖放/粘贴本地图片也会自动搜索；框选裁剪搜索需手动点）。Select images and open the plugin — it searches automatically.
 
 从源码构建 Build from source（Node.js 22+、Go 1.22+）：
@@ -39,6 +39,7 @@ Helper proxy order: plugin settings → env vars (`HTTPS_PROXY` etc.) → Window
 - 插件内无法登录 Pinterest；接口目前未登录可用。
 - 保存优先探测 `originals` PNG/JPEG，失败回退大图；保存后写入 Pinterest 来源链接。来自库内图片的保存会放回来源文件夹。
 - 快捷键：Space 预览、S 保存、F 再搜索、O 在 Pinterest 打开、Esc 关闭。
+- 搜索分阶段显示进度与耗时（读取/转换/上传），每阶段都有超时（上传 25 秒），可随时取消，不会无限转圈；超时报错会指明阶段，助手进度行会显示所用代理来源。
 - 支持 Windows x64、Linux x64、macOS Apple Silicon / Intel（助手按平台内置）。
 
 ## 许可 License

@@ -1,15 +1,21 @@
 // Single source for cross-module constants. plugin.json mirrors PLUGIN_ID /
 // PERMISSIONS / NETWORK_HOSTS; scripts/release.mjs asserts they stay in sync.
 export const PLUGIN_ID = 'net.onemo.pinterest-search'
-export const VERSION = '0.1.2'
-export const PERMISSIONS = ['metadata.read', 'files.read', 'files.write', 'network', 'exec', 'ui'] as const
+export const VERSION = '0.1.3'
+export const PERMISSIONS = ['library.read', 'metadata.read', 'files.read', 'files.write', 'network', 'exec', 'ui'] as const
 export const NETWORK_HOSTS = ['api.pinterest.com', '*.pinimg.com', 'www.pinterest.com'] as const
 export const LIMITS = {
   maxImageBytes: 100 * 1024 * 1024,
   maxPixels: 72_000_000,
   uploadLongEdge: 1600, // downscale before upload; Pinterest matches fine at this size
   jpegQuality: 0.92,
-  helperTimeoutSec: 60,
+  helperTimeoutSec: 30, // host kills the helper program after this
+  helperWaitMs: 25_000, // page deadline for the helper job; cancels it
+  fileTimeoutMs: 15_000,
+  jpegTimeoutMs: 15_000,
+  settingsTimeoutMs: 3_000,
+  appInfoTimeoutMs: 5_000,
+  helperStartTimeoutMs: 10_000,
   parallelSearches: 3,
   confirmAboveSources: 5,
 } as const

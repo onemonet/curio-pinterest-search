@@ -1,13 +1,15 @@
 {
   "name": "curio-pinterest-search",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18.0" },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "build": "vue-tsc --noEmit && vite build && node scripts/release.mjs",
     "build:helper": "bash scripts/build-helper.sh",
-    "test": "node --test tests/engine.mjs"
+    "test": "node --test tests/engine.mjs tests/timeout.mjs"
   },
   "dependencies": {
     "@openvue/themes": "1.2.0",
