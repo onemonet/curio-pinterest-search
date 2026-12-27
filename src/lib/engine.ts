@@ -99,6 +99,10 @@ export interface HelperReply {
   error?: string
   body?: unknown
   results?: { url: string; status: number; finalUrl: string }[]
+  name?: string
+  width?: number
+  height?: number
+  imageBase64?: string
 }
 
 /** Parse helper stdout defensively: whole output, last line, then the

@@ -7,7 +7,8 @@ import { curio, message } from './curio.ts'
 import { t } from './lib/useT.ts'
 import { LIMITS } from './lib/config.ts'
 import { pinPageUrl, type Pin } from './lib/engine.ts'
-import { searchPinterest, originalImageUrl } from './lib/helper.ts'
+import { searchPinterest, originalImageUrl, loadDroppedImage } from './lib/helper.ts'
+import { isImageDrag, parseDrop } from './lib/drop.ts'
 import { toSearchJpeg, type Crop } from './lib/image.ts'
 import {
   DEFAULT_CROP, columnsForZoom, cropFromPoints, debounce, isFullCrop,
@@ -340,13 +341,42 @@ function onKey(event: KeyboardEvent) {
 }
 
 function onDragEnter(event: DragEvent) {
-  if (event.dataTransfer?.types.includes('Files')) dragDepth.value++
+  if (isImageDrag(event.dataTransfer)) dragDepth.value++
+}
+function onDragOver(event: DragEvent) {
+  if (!isImageDrag(event.dataTransfer)) return
+  event.preventDefault() // allow drop
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
 }
 function onDragLeave() { dragDepth.value = Math.max(0, dragDepth.value - 1) }
-function onDrop(event: DragEvent) {
+async function onDrop(event: DragEvent) {
   event.preventDefault()
   dragDepth.value = 0
-  if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
+  const payload = parseDrop(event.dataTransfer)
+  if (payload.files.length) { addFiles(payload.files); return }
+  const jobs = [
+    ...payload.filePaths.map(path => loadDroppedImage('readFile', path)),
+    ...payload.urls.map(url => loadDroppedImage('fetchImage', url)),
+  ]
+  if (jobs.length) {
+    notice.value = ''
+    const added: Source[] = []
+    for (const job of jobs) {
+      try {
+        const img = await job
+        const url = URL.createObjectURL(img.blob)
+        added.push(addSource({
+          name: img.name, thumbUrl: url, previewUrl: url,
+          width: img.width, height: img.height, blob: img.blob,
+        }))
+      } catch (e) { notice.value = message(e) }
+    }
+    if (added.length) selectSource(added[0])
+    return
+  }
+  // Opaque payload (e.g. dragging from the Curio grid carries a custom
+  // type): the dragged items are the current selection, load those.
+  if (payload.opaque) await loadSelection()
 }
 function onPaste(event: ClipboardEvent) {
   const files = [...(event.clipboardData?.files ?? [])]
@@ -365,6 +395,8 @@ function onZoomInput() {
 onMounted(async () => {
   ticker = setInterval(() => { if (sources.value.some(x => x.state === 'loading')) now.value = Date.now() }, 250)
   window.addEventListener('keydown', onKey)
+  // Right-click action on an already-open window: reload the selection.
+  curio.on('plugin.run', () => { void loadSelection() })
   window.addEventListener('paste', onPaste)
   try {
     const settings = normalizeSettings(await withTimeout(
@@ -400,23 +432,17 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell" @dragenter="onDragEnter" @dragleave="onDragLeave"
-       @dragover.prevent @drop="onDrop">
-    <header class="topbar">
-      <span class="brand">
-        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <rect width="24" height="24" rx="6" fill="#e60023" />
-          <text x="12" y="17.5" text-anchor="middle" font-size="14" font-weight="700"
-                font-style="italic" fill="#fff" font-family="Georgia, serif">P</text>
-        </svg>
-        <strong>{{ t('app.title') }}</strong>
-      </span>
+       @dragover="onDragOver" @drop="onDrop">
+    <!-- No in-page title bar: it duplicated the host window title, and
+         plugin pages cannot inject into the host title bar. Zoom floats. -->
+    <div class="zoom-float">
       <span class="zoom" :title="t('zoom.label')">
         <button class="zoom-btn" aria-label="-" @click="zoom = Math.max(0, zoom - 10); onZoomInput()">−</button>
         <input v-model.number="zoom" type="range" min="0" max="100" step="1"
                :aria-label="t('zoom.label')" @input="onZoomInput">
         <button class="zoom-btn" aria-label="+" @click="zoom = Math.min(100, zoom + 10); onZoomInput()">+</button>
       </span>
-    </header>
+    </div>
 
     <div class="layout">
       <!-- far-left rail: 1:1 source thumbnails -->
@@ -539,7 +565,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <div v-if="dragDepth > 0" class="drop-overlay"><span>{{ t('drop.hint') }}</span></div>
+    <div v-if="dragDepth > 0" class="drop-pill">↓ {{ t('drop.hint') }}</div>
 
     <div v-if="lightbox" class="lightbox" @click="lightbox = null">
       <img :src="lightbox.largeUrl" :alt="lightbox.title" draggable="false">
@@ -560,10 +586,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .shell { display: flex; flex-direction: column; height: 100vh; position: relative;
   background: var(--panel); color: var(--text); }
-.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 14px; border-bottom: 1px solid var(--border); }
-.brand { display: flex; align-items: center; gap: 9px; font-size: 15px; }
-.brand-icon { width: 26px; height: 26px; flex: none; }
+.zoom-float { position: absolute; top: 10px; right: 14px; z-index: 30;
+  padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 .zoom { display: flex; align-items: center; gap: 8px; }
 .zoom input[type="range"] { width: 130px; accent-color: var(--text-muted); cursor: pointer; }
 .zoom-btn { border: none; background: none; color: var(--text-muted); font-size: 17px;
@@ -622,7 +648,7 @@ onBeforeUnmount(() => {
 .crop-hint { margin: 14px 0 0; color: var(--text-muted); font-size: 12px; text-align: center; }
 
 /* right results */
-.results-pane { overflow-y: auto; padding: 14px; min-width: 0; }
+.results-pane { overflow-y: auto; padding: 52px 14px 14px; min-width: 0; }
 .masonry { column-gap: 12px; }
 .pin { break-inside: avoid; margin: 0 0 12px; position: relative; border-radius: 12px;
   overflow: hidden; background: var(--surface-2); }
@@ -663,10 +689,11 @@ onBeforeUnmount(() => {
   border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
 .retry-btn:disabled { opacity: .6; cursor: default; }
 
-.drop-overlay { position: absolute; inset: 10px; z-index: 40; display: flex;
-  align-items: center; justify-content: center; border: 2px dashed var(--accent);
-  border-radius: 14px; background: color-mix(in srgb, var(--panel) 78%, transparent);
-  pointer-events: none; font-size: 17px; font-weight: 600; }
+.drop-pill { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+  z-index: 40; pointer-events: none; padding: 10px 22px; border-radius: 999px;
+  background: #2f7bff; color: #fff; font-size: 15px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.shell:has(.drop-pill) { box-shadow: inset 0 0 0 2px #2f7bff; }
 
 .muted { color: var(--text-muted); font-size: 13px; }
 .pad { padding: 8px 4px; }

@@ -9,6 +9,8 @@
 // Protocol: stdin one JSON object
 //   {"imageBase64":"...","bookmark":"..."}        search
 //   {"probe":["https://i.pinimg.com/...", ...]}   originals probing (HEAD)
+//   {"readFile":"E:\\photos\\a.jpg"}               dropped file:// path
+//   {"fetchImage":"https://.../a.jpg"}             dropped image URL
 // Optional "proxy":"http://127.0.0.1:7890" (plugin settings) overrides the
 // env vars and the Windows system proxy; "direct" forces no proxy.
 // stdout one JSON object:
@@ -40,6 +42,8 @@ type request struct {
 	ImageBase64 string   `json:"imageBase64"`
 	Bookmark    string   `json:"bookmark"`
 	Probe       []string `json:"probe"`
+	ReadFile    string   `json:"readFile"`
+	FetchImage  string   `json:"fetchImage"`
 	Proxy       string   `json:"proxy"`
 }
 
@@ -88,6 +92,14 @@ func main() {
 	}
 	client := &http.Client{Timeout: 25 * time.Second, Transport: transport}
 	fmt.Fprintln(os.Stderr, "proxy: "+proxyHint)
+	if req.ReadFile != "" {
+		readDropFile(req.ReadFile)
+		return
+	}
+	if req.FetchImage != "" {
+		fetchDropImage(client, req.FetchImage)
+		return
+	}
 	if len(req.Probe) > 0 {
 		probe(client, req.Probe)
 		return

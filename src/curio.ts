@@ -6,6 +6,8 @@ type Events = {
   'app.themeChanged': Curio.Theme & { window: string }
   'job.output': { job: string; plugin: string | null; pipe: 'stdout' | 'stderr'; lines: string[] }
   'job.finished': Curio.Job
+  // Action (right-click menu) opened this window with a selection payload.
+  'plugin.run': unknown
 }
 // Page client: full Client surface plus page-local events (as in DodoPhotos).
 type PageClient = Curio.Client & {

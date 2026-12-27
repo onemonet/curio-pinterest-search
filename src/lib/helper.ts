@@ -139,3 +139,20 @@ export async function originalImageUrl(src: string): Promise<string> {
   } catch { /* fall through to the large image */ }
   return safeImageUrl(src)
 }
+
+export interface DroppedImage { name: string; width: number | null; height: number | null; blob: Blob }
+
+/** Load a dropped file:// path or http(s) URL through the helper, which
+ *  downscales to a JPEG. The page cannot read arbitrary paths itself. */
+export async function loadDroppedImage(kind: 'readFile' | 'fetchImage', value: string): Promise<DroppedImage> {
+  const reply = await runHelper({ [kind]: value })
+  if (!reply.ok || !reply.imageBase64)
+    throw new Error(t('error.helperRun', { message: reply.error ?? 'unknown' }))
+  const bytes = Uint8Array.from(atob(reply.imageBase64), c => c.charCodeAt(0))
+  return {
+    name: reply.name || 'dropped-image',
+    width: reply.width ?? null,
+    height: reply.height ?? null,
+    blob: new Blob([bytes], { type: 'image/jpeg' }),
+  }
+}

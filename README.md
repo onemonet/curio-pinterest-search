@@ -1,6 +1,6 @@
 # Pinterest 以图找图 · Curio
 
-在 Curio 中选中图片，用 Pinterest 以图找图。界面复刻 Eagle 版：左侧 1:1 小图栏、中间预览框选（调整范围自动搜索，无搜索按钮；双击恢复全图）、右侧瀑布流（顶部滑杆调图大小）、悬停下载/图片搜索/打开页面。可把图片拖进窗口增加搜索源。中英文跟随 Curio 语言，明暗跟随主题。
+在 Curio 中选中图片，用 Pinterest 以图找图。界面复刻 Eagle 版：左侧 1:1 小图栏、中间预览框选（调整范围自动搜索，无搜索按钮；双击恢复全图）、右侧瀑布流（右上角悬浮滑杆调图大小；插件页面无法注入宿主窗口标题栏，故不再自带标题栏）、悬停下载/图片搜索/打开页面。可把图片拖进窗口增加搜索源。中英文跟随 Curio 语言，明暗跟随主题。
 
 Pinterest visual search for Curio with the Eagle-style interface: 1:1 source rail, crop frame that auto-searches as you adjust it (double-click resets to full image), masonry results with a zoom slider, hover actions to save / re-search / open the pin page. Drop images into the window to add sources. UI language and theme follow the Curio host.
 
@@ -8,7 +8,7 @@ Pinterest visual search for Curio with the Eagle-style interface: 1:1 source rai
 
 1. 下载本仓库（或 Release zip），解压到任意文件夹。Download and unzip.
 2. 在 Curio 插件设置中添加该文件夹，Allow 全部权限（包含 **exec** 运行上传助手、**library.read** 接收助手进度/取消任务；升级后如提示重新 Allow 请确认）。Add the folder in Curio plugin settings and allow all permissions, including **exec**.
-3. 在库中选中图片，右键选中的图片 → 插件 → Pinterest 以图找图，或从 Plugins 菜单打开独立窗口，进入即自动搜索当前图片；拖放/粘贴图片进窗口、点左侧小图切换未搜索的图、调整中间框选范围都会自动搜索。Select images and open the plugin — it searches automatically.
+3. 在库中右键选中的图片 → **Pinterest 以图找图**（manifest `actions` 的 item-menu 入口），或从 Plugins 菜单打开独立窗口，进入即自动搜索当前图片；拖放/粘贴图片进窗口（支持资源管理器文件、从 Curio 网格/浏览器拖入的 file:// 路径与图片 URL，拖入只用于搜索、不导入库）、点左侧小图切换未搜索的图、调整中间框选范围都会自动搜索。Right-click selected images → Pinterest 以图找图, or open from the Plugins menu; it searches automatically. Dropped images are searched only, not imported.
 
 从源码构建 Build from source（Node.js 22+、Go 1.22+）：
 

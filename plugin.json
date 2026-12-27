@@ -19,7 +19,7 @@
     "exec",
     "ui"
   ],
-  "version": "0.2.0",
+  "version": "0.2.1",
   "windows": [
     {
       "height": 800,
@@ -31,5 +31,21 @@
       "width": 1280
     }
   ],
-  "settings": "settings.html"
+  "settings": "settings.html",
+  "actions": [
+    {
+      "id": "search",
+      "title": "Pinterest 以图找图",
+      "icon": "photo-search",
+      "where": [
+        "item-menu",
+        "toolbar"
+      ],
+      "selection": "some",
+      "kinds": [
+        "image"
+      ],
+      "opens": "pinterest-search-window"
+    }
+  ]
 }
