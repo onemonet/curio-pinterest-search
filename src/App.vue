@@ -15,7 +15,8 @@ import {
   moveCrop, resizeCrop, type CropCorner,
 } from './lib/layout.ts'
 import { DEFAULT_ZOOM, normalizeSettings } from './lib/settings.ts'
-import { SearchCancelledError, withTimeout } from './lib/timeout.ts'
+import { SearchCancelledError, StageTimeoutError, withTimeout } from './lib/timeout.ts'
+import { isSearchableKind, resolveSearchJpeg } from './lib/sourceblob.ts'
 import { sourceIdentityKey, upsertSource, type SourceIdentity } from './lib/sources.ts'
 import { loadNextPage } from './lib/pagination.ts'
 import type { MessageKey } from './locales/zh-CN.ts'
@@ -31,6 +32,8 @@ interface Source {
   width: number | null
   height: number | null
   itemId?: string
+  ext?: string // library item extension: decides original vs preview bytes
+  kind?: string // 'image' | 'video' for library items
   folders?: number[]
   blob?: Blob
   crop: Crop
@@ -125,19 +128,22 @@ function loadSelection(refresh = false): Promise<void> {
 async function doLoadSelection(refresh: boolean) {
   notice.value = ''
   try {
-    const items = (await curio.selection.get()).filter(i => i.kind === 'image')
+    const items = (await curio.selection.get()).filter(i => isSearchableKind(i.kind))
     if (!items.length) { if (!sources.value.length) notice.value = t('error.noSelection'); return }
     await loadItems(items, refresh)
   } catch (e) { notice.value = message(e) }
 }
 
 /** Add library items (selection or plugin.drop) as sources and search. */
-async function loadItems(items: { id: string; name: string; width: number | null; height: number | null; folders: { id: number }[] }[], refresh = false) {
+async function loadItems(items: { id: string; name: string; ext: string; kind: string; width: number | null; height: number | null; folders: { id: number }[] }[], refresh = false) {
   const added: Source[] = []
   let firstExisting: Source | undefined
   for (const item of items) {
     const existing = sources.value.find(s => s.itemId === item.id)
-    if (existing) { firstExisting ??= existing; continue }
+    if (existing) {
+      existing.ext ??= item.ext; existing.kind ??= item.kind
+      firstExisting ??= existing; continue
+    }
     const [thumb, preview] = await Promise.all([
       curio.item.previewUrl({ id: item.id, size: 256 }),
       curio.item.previewUrl({ id: item.id, size: 1024 }),
@@ -147,7 +153,8 @@ async function loadItems(items: { id: string; name: string; width: number | null
     added.push(addSource({
       name: item.name, thumbUrl: thumb.url, previewUrl: preview.url,
       width: item.width, height: item.height,
-      itemId: item.id, folders: item.folders.map(f => f.id),
+      itemId: item.id, ext: item.ext, kind: item.kind,
+      folders: item.folders.map(f => f.id),
     }))
   }
   const target = added[0] ?? firstExisting
@@ -180,11 +187,14 @@ function removeSource(source: Source) {
   }
 }
 
-async function sourceBlob(source: Source): Promise<Blob> {
-  if (source.blob) return source.blob
-  if (source.itemId)
-    return withTimeout(curio.item.file({ id: source.itemId }), LIMITS.fileTimeoutMs, 'stage.reading')
-  throw new Error(t('error.notImage'))
+/** Host-rendered preview bytes: Curio decodes PSD/TIFF/HEIC/... and video
+ * cover frames itself; the page only ever sees JPEG/PNG. Size 1600 matches
+ * the upload long edge, so no quality is lost before conversion. */
+async function previewBlob(itemId: string): Promise<Blob> {
+  const { url } = await curio.item.previewUrl({ id: itemId, size: LIMITS.uploadLongEdge })
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('HTTP ' + response.status)
+  return response.blob()
 }
 
 async function search(input: Source, mode: SearchMode) {
@@ -203,13 +213,22 @@ async function search(input: Source, mode: SearchMode) {
   source.startedAt = Date.now()
   now.value = Date.now()
   try {
-    source.stage = 'stage.reading'
-    const blob = await sourceBlob(source)
-    if (controller.signal.aborted) throw new SearchCancelledError()
-    source.stage = 'stage.converting'
     const crop = mode === 'crop' && !isFullCrop(source.crop) ? { ...source.crop } : null
-    const jpeg = await withTimeout(
-      toSearchJpeg(blob, crop), LIMITS.jpegTimeoutMs, 'stage.converting')
+    // Browser-decodable formats search the original file; PSD/TIFF/HEIC
+    // and videos search the host preview. Decode failure of an original
+    // (mislabeled ext) also falls back to the preview.
+    const jpeg = await resolveSearchJpeg(source, {
+      file: id => withTimeout(curio.item.file({ id }), LIMITS.fileTimeoutMs, 'stage.reading'),
+      preview: id => withTimeout(previewBlob(id), LIMITS.fileTimeoutMs, 'stage.reading'),
+      convert: blob => withTimeout(toSearchJpeg(blob, crop), LIMITS.jpegTimeoutMs, 'stage.converting'),
+      onStage: stage => {
+        if (controller.signal.aborted) throw new SearchCancelledError()
+        source.stage = stage === 'reading' ? 'stage.reading' : 'stage.converting'
+      },
+      isRetryable: e => !(e instanceof StageTimeoutError) && !(e instanceof SearchCancelledError),
+      formatPreviewError: e => t('error.previewFailed', { message: message(e) }),
+      formatNoSource: () => t('error.notImage'),
+    })
     source.searchedJpeg = jpeg
     if (controller.signal.aborted) throw new SearchCancelledError()
     source.stage = 'stage.uploading'
@@ -467,7 +486,7 @@ onMounted(async () => {
     dragDepth.value = 0
     void (async () => {
       try {
-        const items = (await curio.item.getMany({ ids: data.items })).filter(i => i.kind === 'image')
+        const items = (await curio.item.getMany({ ids: data.items })).filter(i => isSearchableKind(i.kind))
         if (!items.length) { notice.value = t('error.dropUnhandled', { types: 'plugin.drop' }); return }
         notice.value = ''
         await loadItems(items, true)

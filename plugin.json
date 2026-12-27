@@ -19,7 +19,7 @@
     "exec",
     "ui"
   ],
-  "version": "0.2.5",
+  "version": "0.2.6",
   "windows": [
     {
       "height": 800,
@@ -43,7 +43,8 @@
       ],
       "selection": "some",
       "kinds": [
-        "image"
+        "image",
+        "video"
       ],
       "opens": "pinterest-search-window"
     }
