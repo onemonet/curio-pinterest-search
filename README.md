@@ -19,7 +19,7 @@ npm test
 npm run build          # 产出根目录 index.html + assets/，Curio 直接加载本文件夹
 ```
 
-Windows 用户可双击 `拉取更新.bat` / `构建.bat`。
+Windows 用户可双击 `pull-and-build.bat`。
 
 ## 为什么带一个本地助手 Why a bundled helper
 
