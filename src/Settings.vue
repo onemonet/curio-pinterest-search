@@ -6,13 +6,16 @@ import { normalizeSettings } from './lib/settings.ts'
 import { t } from './lib/useT.ts'
 
 const proxy = ref('')
+const zoom = ref(30)
 const status = ref('')
 const ready = ref(false)
 let timer: number | undefined
 
 async function init() {
   try {
-    proxy.value = normalizeSettings(await curio.plugin.settings.get()).proxy
+    const saved = normalizeSettings(await curio.plugin.settings.get())
+    proxy.value = saved.proxy
+    zoom.value = saved.zoom
   } catch (e) {
     status.value = t('settings.saveFailed', { error: message(e) })
   }
@@ -26,7 +29,7 @@ watch(proxy, () => {
   clearTimeout(timer)
   timer = window.setTimeout(async () => {
     try {
-      await curio.plugin.settings.set({ values: { proxy: proxy.value.trim() || null } })
+      await curio.plugin.settings.set({ values: { proxy: proxy.value.trim() || null, zoom: zoom.value } })
       status.value = t('settings.saved')
     } catch (e) {
       status.value = t('settings.saveFailed', { error: message(e) })
