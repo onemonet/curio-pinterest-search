@@ -5,6 +5,7 @@ export const zhCN = {
   'source.remove': '移除',
   'crop.hint': '拖动框选范围自动搜索 · 双击恢复全图',
   'result.loadingMore': '正在加载更多…',
+  'result.loadMore': '加载更多',
   'result.none': '没有找到相似图片',
   'stage.reading': '读取图片',
   'stage.converting': '转换图片',

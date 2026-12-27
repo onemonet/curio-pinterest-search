@@ -2,7 +2,7 @@
 // Eagle-style interface: top bar with zoom slider, far-left 1:1 source
 // rail, middle preview with an always-visible crop frame (adjusting it
 // auto-searches, no buttons), right masonry results with hover actions.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { curio, message } from './curio.ts'
 import { t } from './lib/useT.ts'
 import { LIMITS } from './lib/config.ts'
@@ -17,6 +17,7 @@ import {
 import { DEFAULT_ZOOM, normalizeSettings } from './lib/settings.ts'
 import { SearchCancelledError, withTimeout } from './lib/timeout.ts'
 import { sourceIdentityKey, upsertSource, type SourceIdentity } from './lib/sources.ts'
+import { loadNextPage } from './lib/pagination.ts'
 import type { MessageKey } from './locales/zh-CN.ts'
 
 type SearchMode = 'full' | 'crop'
@@ -35,6 +36,9 @@ interface Source {
   crop: Crop
   results: Pin[]
   bookmark: string
+  loadingMore: boolean
+  loadMoreError: string
+  searchSeq: number // bumped per search; stale page loads are discarded
   state: 'idle' | 'loading' | 'done' | 'error'
   error: string
   stage: MessageKey
@@ -67,6 +71,10 @@ let zoomSaveTimer: ReturnType<typeof setTimeout> | null = null
 let savedProxy = ''
 
 const active = computed(() => sources.value.find(s => s.key === activeKey.value) ?? null)
+watch(sentinel, el => {
+  observer?.disconnect()
+  if (el && observer) observer.observe(el)
+})
 const columns = computed(() => columnsForZoom(resultsWidth.value, zoom.value))
 
 function elapsedSec(source: Source) {
@@ -80,7 +88,8 @@ function addSource(partial: Partial<Source> & SourceIdentity & { thumbUrl: strin
   const identity = sourceIdentityKey(partial)
   const source: Source = {
     key: 's' + (++seq), identity, width: null, height: null, crop: { ...DEFAULT_CROP },
-    results: [], bookmark: '', state: 'idle', error: '',
+    results: [], bookmark: '', loadingMore: false, loadMoreError: '', searchSeq: 0,
+    state: 'idle', error: '',
     stage: 'stage.uploading', detail: '', startedAt: 0, pendingMode: null, ...partial,
   }
   // Dedupe centrally: selection auto-load and the plugin.run event that
@@ -100,6 +109,7 @@ function selectSource(source: Source) {
   // Eagle behaviour: switching to an unsearched source searches it at once;
   // already-searched sources keep their cached results.
   if (source.state === 'idle') void search(source, 'full')
+  else void nextTick(maybeLoadMore)
 }
 
 let selectionLoad: Promise<void> | null = null
@@ -184,6 +194,9 @@ async function search(input: Source, mode: SearchMode) {
   if (source.state === 'loading') { source.pendingMode = mode; return }
   const controller = new AbortController()
   controllers.set(source.key, controller)
+  source.searchSeq++
+  source.loadingMore = false
+  source.loadMoreError = ''
   source.state = 'loading'
   source.error = ''
   source.detail = ''
@@ -225,6 +238,7 @@ async function search(input: Source, mode: SearchMode) {
     const pending = source.pendingMode
     source.pendingMode = null
     if (pending && sources.value.some(s => s.key === source.key)) void search(source, pending)
+    else if (source.state === 'done') void nextTick(maybeLoadMore)
   }
 }
 
@@ -240,17 +254,32 @@ function scheduleCropSearch(source: Source) {
 
 async function loadMore() {
   const source = active.value
-  if (!source || !source.bookmark || !source.searchedJpeg || source.state === 'loading') return
-  const bookmark = source.bookmark
-  source.bookmark = ''
-  try {
-    const page = await searchPinterest(source.searchedJpeg, bookmark)
-    const seen = new Set(source.results.map(p => p.id))
-    source.results.push(...page.results.filter(p => !seen.has(p.id)))
-    source.bookmark = page.bookmark
-  } catch (e) {
-    source.error = message(e)
-  }
+  if (!source || !source.bookmark || !source.searchedJpeg ||
+      source.state === 'loading' || source.loadingMore) return
+  const jpeg = source.searchedJpeg
+  const seq = source.searchSeq
+  const outcome = await loadNextPage(source,
+    bookmark => searchPinterest(jpeg, bookmark),
+    {
+      formatError: message,
+      isCurrent: () => source.searchSeq === seq &&
+        sources.value.some(s => s.key === source.key),
+    })
+  // Appended page may still leave the sentinel near the fold (short page,
+  // tall window): keep filling until it moves away or pages end. Errors
+  // stop here and wait for the retry button.
+  if (outcome === 'loaded') void nextTick(maybeLoadMore)
+}
+
+/** Load the next page when the sentinel is within reach of the fold. */
+function maybeLoadMore() {
+  const source = active.value
+  if (!source || !source.bookmark || source.loadingMore || source.loadMoreError ||
+      source.state !== 'done') return
+  const pane = resultsPane.value, mark = sentinel.value
+  if (!pane || !mark) return
+  if (mark.getBoundingClientRect().top - pane.getBoundingClientRect().bottom < 600)
+    void loadMore()
 }
 
 async function research(pin: Pin) {
@@ -453,12 +482,17 @@ onMounted(async () => {
     zoom.value = settings.zoom
     savedProxy = settings.proxy
   } catch { /* defaults */ }
-  await loadSelection()
-  await nextTick()
+  // Pagination trigger. The sentinel only exists once results render
+  // (during the first search the searching branch replaces it), so
+  // observing once at mount captured nothing and scrolling to the
+  // bottom never loaded page 2. Watch the ref and re-observe whenever
+  // the element (re)appears; root is the scrolling results pane.
   observer = new IntersectionObserver(entries => {
     if (entries.some(e => e.isIntersecting)) void loadMore()
-  }, { rootMargin: '600px' })
+  }, { root: resultsPane.value, rootMargin: '600px' })
   if (sentinel.value) observer.observe(sentinel.value)
+  await loadSelection()
+  await nextTick()
   if (resultsPane.value) {
     resultsWidth.value = resultsPane.value.clientWidth
     resizeObserver = new ResizeObserver(() => {
@@ -603,7 +637,14 @@ onBeforeUnmount(() => {
               </figure>
             </div>
             <div ref="sentinel" class="sentinel" />
-            <p v-if="active.bookmark" class="muted pad">{{ t('result.loadingMore') }}</p>
+            <p v-if="active.loadingMore" class="muted pad">{{ t('result.loadingMore') }}</p>
+            <div v-else-if="active.loadMoreError" class="pad">
+              <p class="notice">{{ active.loadMoreError }}</p>
+              <button class="retry-btn" @click="loadMore">{{ t('result.retry') }}</button>
+            </div>
+            <p v-else-if="active.bookmark" class="pad">
+              <button class="retry-btn" @click="loadMore">{{ t('result.loadMore') }}</button>
+            </p>
           </template>
         </template>
         <div v-else class="searching">

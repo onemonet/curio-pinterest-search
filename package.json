@@ -1,6 +1,6 @@
 {
   "name": "curio-pinterest-search",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "build": "vue-tsc --noEmit && vite build && node scripts/release.mjs",
     "build:helper": "bash scripts/build-helper.sh",
-    "test": "node --test tests/engine.mjs tests/timeout.mjs tests/reactivity.mjs tests/layout.mjs tests/drop.mjs tests/sources.mjs"
+    "test": "node --test tests/engine.mjs tests/timeout.mjs tests/reactivity.mjs tests/layout.mjs tests/drop.mjs tests/sources.mjs tests/pagination.mjs"
   },
   "dependencies": {
     "@openvue/themes": "1.2.0",

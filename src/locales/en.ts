@@ -6,6 +6,7 @@ export const en: Record<MessageKey, string> = {
   'source.remove': 'Remove',
   'crop.hint': 'Adjust the frame to search automatically · double-click for full image',
   'result.loadingMore': 'Loading more…',
+  'result.loadMore': 'Load more',
   'result.none': 'No similar images found',
   'stage.reading': 'Reading image',
   'stage.converting': 'Converting image',
