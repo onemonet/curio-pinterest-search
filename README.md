@@ -8,7 +8,7 @@ Pinterest visual search for Curio: search by selected image, crop-to-search, mas
 
 1. 下载本仓库（或 Release zip），解压到任意文件夹。Download and unzip.
 2. 在 Curio 插件设置中添加该文件夹，Allow 全部权限（包含 **exec**，用于运行插件自带的上传助手）。Add the folder in Curio plugin settings and allow all permissions, including **exec**.
-3. 在库中选中图片，打开插件窗口（Plugins 菜单或侧栏视图），点「搜索这张」。Select images, open the plugin, search.
+3. 在库中选中图片，右键选中的图片 → 插件 → Pinterest 以图找图，或从 Plugins 菜单打开独立窗口，点「搜索这张」。Select images, open the plugin, search.
 
 从源码构建 Build from source（Node.js 22+、Go 1.22+）：
 
