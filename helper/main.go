@@ -9,6 +9,8 @@
 // Protocol: stdin one JSON object
 //   {"imageBase64":"...","bookmark":"..."}        search
 //   {"probe":["https://i.pinimg.com/...", ...]}   originals probing (HEAD)
+// Optional "proxy":"http://127.0.0.1:7890" (plugin settings) overrides the
+// env vars and the Windows system proxy; "direct" forces no proxy.
 // stdout one JSON object:
 //   search: {"ok":true,"status":200,"body":{...pinterest json...}}
 //   probe:  {"ok":true,"results":[{"url":"...","status":200,"finalUrl":"..."}]}
@@ -35,6 +37,16 @@ type request struct {
 	ImageBase64 string   `json:"imageBase64"`
 	Bookmark    string   `json:"bookmark"`
 	Probe       []string `json:"probe"`
+	Proxy       string   `json:"proxy"`
+}
+
+// proxyHint describes the proxy in use for network error messages.
+var proxyHint = "direct"
+
+func networkError(err error) string {
+	return "request failed: " + err.Error() +
+		" (proxy: " + proxyHint + "; if Pinterest is unreachable directly, " +
+		"enable your system proxy or set a proxy in the plugin settings)"
 }
 
 func fail(status int, msg string) {
@@ -52,7 +64,19 @@ func main() {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		fail(0, "invalid request JSON: "+err.Error())
 	}
-	client := &http.Client{Timeout: 45 * time.Second}
+	proxyURL, source, err := resolveProxy(req.Proxy)
+	if err != nil {
+		fail(0, err.Error())
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if proxyURL != nil {
+		transport.Proxy = http.ProxyURL(proxyURL)
+		proxyHint = proxyURL.Redacted() + " (" + source + ")"
+	} else {
+		transport.Proxy = nil
+		proxyHint = source
+	}
+	client := &http.Client{Timeout: 45 * time.Second, Transport: transport}
 	if len(req.Probe) > 0 {
 		probe(client, req.Probe)
 		return
@@ -91,7 +115,7 @@ func search(client *http.Client, req request) {
 	httpReq.Header.Set("Content-Type", w.FormDataContentType())
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		fail(0, "request failed: "+err.Error())
+		fail(0, networkError(err))
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))

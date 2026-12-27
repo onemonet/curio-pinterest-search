@@ -38,4 +38,9 @@ export const en: Record<MessageKey, string> = {
   'error.noSelection': 'No images are currently selected.',
   'error.permission': 'Missing {permission} permission; allow it in plugin settings and retry.',
   'hint.upload': 'Searching uploads the current image (or cropped area) to Pinterest.',
+  'settings.proxy': 'Proxy URL (optional)',
+  'settings.proxyHint': 'Empty means automatic: environment variables first, then the Windows system proxy. If direct connections to Pinterest time out, enter your local proxy HTTP port, e.g. http://127.0.0.1:7890; socks5 is not supported, use the HTTP port. Enter direct to force no proxy.',
+  'settings.saving': 'Saving…',
+  'settings.saved': 'Saved',
+  'settings.saveFailed': 'Save failed: {error}',
 }

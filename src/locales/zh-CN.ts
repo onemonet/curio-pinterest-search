@@ -37,5 +37,10 @@ export const zhCN = {
   'error.noSelection': '当前没有选中的图片。',
   'error.permission': '缺少 {permission} 权限，请在插件设置中允许后重试。',
   'hint.upload': '搜索会把当前图片（或裁剪范围）上传至 Pinterest。',
+  'settings.proxy': '代理地址（可选）',
+  'settings.proxyHint': '留空为自动：优先环境变量，其次 Windows 系统代理。直连 Pinterest 超时时可填写本地代理的 HTTP 端口，如 http://127.0.0.1:7890；不支持 socks5，请用代理工具的 HTTP 端口。填 direct 表示强制直连。',
+  'settings.saving': '保存中…',
+  'settings.saved': '已保存',
+  'settings.saveFailed': '保存失败：{error}',
 } as const
 export type MessageKey = keyof typeof zhCN

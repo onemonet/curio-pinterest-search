@@ -27,6 +27,12 @@ Pinterest 的以图找图接口不返回 CORS 头，Curio 沙箱插件页面无�
 
 Pinterest's visual-search endpoint sends no CORS headers, so a sandboxed plugin page cannot read an upload response, and Curio's `net.request` is GET-only. A small bundled helper (Go stdlib, `helper/main.go`) runs via `process.run` and performs the upload. It only talks to `api.pinterest.com` / `*.pinimg.com`.
 
+## 代理 Proxy
+
+助手按顺序选择代理：插件设置里填写的地址 → 环境变量（`HTTPS_PROXY` 等）→ Windows 系统代理（注册表 Internet Settings，和浏览器/Eagle 用的同一个）。直连 Pinterest 超时时，开启系统代理即可，或在插件设置页填本地代理的 HTTP 端口，如 `http://127.0.0.1:7890`（不支持 socks5，请用代理工具的 HTTP 端口；填 `direct` 强制直连）。
+
+Helper proxy order: plugin settings → env vars (`HTTPS_PROXY` etc.) → Windows system proxy (registry, same as browsers/Eagle). If direct connections time out, enable the system proxy or set your local proxy's HTTP port in plugin settings, e.g. `http://127.0.0.1:7890` (socks5 unsupported; `direct` forces no proxy).
+
 ## 说明与限制 Notes
 
 - 搜索会把当前图片（或裁剪范围，长边压缩到 1600px）上传至 Pinterest。使用非官方接口，无遥测、无额外代理；接口调整、401/429 可能导致搜索失败，界面会报错并可重试。

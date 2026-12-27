@@ -11,6 +11,6 @@ export default defineConfig({
     outDir: '../dist/curio-pinterest-search',
     emptyOutDir: true,
     modulePreload: false,
-    rolldownOptions: { input: [resolve('src', 'index.html')] },
+    rolldownOptions: { input: ['index', 'settings'].map(page => resolve('src', page + '.html')) },
   },
 })

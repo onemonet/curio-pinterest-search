@@ -3,6 +3,7 @@
 // GET-only), so the helper does the multipart PUT and returns JSON.
 import { curio } from '../curio.ts'
 import { helperProgram, LIMITS } from './config.ts'
+import { normalizeSettings } from './settings.ts'
 import { parseSearchBody, originalCandidates, safeImageUrl, type SearchPage } from './engine.ts'
 import { t } from './i18n.ts'
 
@@ -27,6 +28,12 @@ function program(): Promise<string> {
 
 async function runHelper(payload: Record<string, unknown>): Promise<HelperReply> {
   const prog = await program()
+  // Manual proxy override from plugin settings; empty = helper auto-detects
+  // (env vars, then Windows system proxy).
+  try {
+    const { proxy } = normalizeSettings(await curio.plugin.settings.get())
+    if (proxy) payload = { ...payload, proxy }
+  } catch { /* settings unavailable: auto proxy */ }
   let stdout = ''
   try {
     const result = await curio.process.run({

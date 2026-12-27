@@ -14,17 +14,21 @@ assert.equal(manifest.version, VERSION)
 assert.deepEqual(manifest.permissions, [...PERMISSIONS])
 assert.deepEqual(manifest.network, [...NETWORK_HOSTS])
 assert.equal(manifest.windows[0].page, 'index.html')
+assert.equal(manifest.settings, 'settings.html')
 
-const html = readFileSync(dist + 'index.html', 'utf8')
-assert.match(html, /lang="zh-CN"/)
-assert.doesNotMatch(html, /<style\b|https?:|<script(?![^>]* src=)|<script[^>]*>\s*[^<\s]/i)
-const sources = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])
-assert.deepEqual(sources.slice(0, 2), ['/curio/ui/curio.css', '/curio/ui/curio.js'])
+const entries = ['index.html', 'settings.html']
 const files = readdirSync(dist + 'assets')
 const used = new Set()
-for (const url of sources.slice(2)) {
-  assert.match(url, /^\.\/assets\/[\w-]+\.(js|css)$/)
-  used.add(url.slice(9))
+for (const entry of entries) {
+  const html = readFileSync(dist + entry, 'utf8')
+  assert.match(html, /lang="zh-CN"/)
+  assert.doesNotMatch(html, /<style\b|https?:|<script(?![^>]* src=)|<script[^>]*>\s*[^<\s]/i)
+  const sources = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(sources.slice(0, 2), ['/curio/ui/curio.css', '/curio/ui/curio.js'])
+  for (const url of sources.slice(2)) {
+    assert.match(url, /^\.\/assets\/[\w-]+\.(js|css)$/)
+    used.add(url.slice(9))
+  }
 }
 for (const asset of [...used]) {
   assert(files.includes(asset), asset)
@@ -49,7 +53,7 @@ copyFileSync('icons/icon.png', dist + 'icons/icon.png')
 
 mkdirSync('assets', { recursive: true })
 for (const name of files) copyFileSync(dist + 'assets/' + name, 'assets/' + name)
-copyFileSync(dist + 'index.html', 'index.html')
+for (const entry of entries) copyFileSync(dist + entry, entry)
 for (const name of readdirSync('assets'))
   if (/^[\w-]+-[\w-]{8}\.(js|css)$/.test(name) && !used.has(name)) unlinkSync('assets/' + name)
 console.log('release ok:', [...used].join(', '))
