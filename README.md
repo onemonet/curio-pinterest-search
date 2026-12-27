@@ -45,3 +45,8 @@ Helper proxy order: plugin settings → env vars (`HTTPS_PROXY` etc.) → Window
 ## 许可 License
 
 MIT，见 LICENSE。Pinterest 名称与图标归其所有者；本插件与 Pinterest 无关联。源自同一作者的 Pixcall 版（pixcall-pinterest-search），其上游为 Eagle 社区插件。
+
+## 贡献者 Contributors
+
+- [onemonet](https://github.com/onemonet) — 作者
+- Muse（Meta AI）— 代码实现与维护协作
