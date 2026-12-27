@@ -8,6 +8,9 @@ type Events = {
   'job.finished': Curio.Job
   // Action (right-click menu) opened this window with a selection payload.
   'plugin.run': unknown
+  // Items dropped from Curio's grid / OS files onto this window (host imports OS files first).
+  'plugin.drop': { items: string[]; x?: number; y?: number }
+  'plugin.dragOver': { x?: number; y?: number }
 }
 // Page client: full Client surface plus page-local events (as in DodoPhotos).
 type PageClient = Curio.Client & {

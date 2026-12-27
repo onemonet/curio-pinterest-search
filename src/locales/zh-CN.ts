@@ -36,6 +36,7 @@ export const zhCN = {
   'searching.title': '正在搜索图片',
   'searching.sub': '正在 Pinterest 上搜索相关图片，请稍后…',
   'drop.hint': '将文件拖放至此进行搜索',
+  'error.dropUnhandled': '无法识别拖入的内容（{types}），请拖入图片文件或库内图片。',
   'zoom.label': '结果图大小',
   'settings.proxy': '代理地址（可选）',
   'settings.proxyHint': '留空为自动：优先环境变量，其次 Windows 系统代理。直连 Pinterest 超时时可填写本地代理的 HTTP 端口，如 http://127.0.0.1:7890；不支持 socks5，请用代理工具的 HTTP 端口。填 direct 表示强制直连。',

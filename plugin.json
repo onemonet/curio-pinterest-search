@@ -2,7 +2,7 @@
   "api": 1,
   "author": "onemo",
   "description": "用选中图片在 Pinterest 以图找图：裁剪搜索、相似结果、保存回库带来源链接。",
-  "icon": "icons/icon.png",
+  "icon": "brand-pinterest",
   "id": "net.onemo.pinterest-search",
   "name": "Pinterest 以图找图",
   "network": [
@@ -19,11 +19,11 @@
     "exec",
     "ui"
   ],
-  "version": "0.2.2",
+  "version": "0.2.3",
   "windows": [
     {
       "height": 800,
-      "icon": "icons/icon.png",
+      "icon": "brand-pinterest",
       "id": "pinterest-search-window",
       "multiple": false,
       "page": "index.html",
@@ -36,7 +36,7 @@
     {
       "id": "search",
       "title": "Pinterest 以图找图",
-      "icon": "photo-search",
+      "icon": "brand-pinterest",
       "where": [
         "item-menu",
         "toolbar"

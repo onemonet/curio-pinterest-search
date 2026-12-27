@@ -37,6 +37,7 @@ export const en: Record<MessageKey, string> = {
   'searching.title': 'Searching images',
   'searching.sub': 'Looking for related images on Pinterest…',
   'drop.hint': 'Drop files here to search',
+  'error.dropUnhandled': 'Could not recognize the dropped content ({types}). Drop an image file or a library image.',
   'zoom.label': 'Result size',
   'settings.proxy': 'Proxy URL (optional)',
   'settings.proxyHint': 'Empty means automatic: environment variables first, then the Windows system proxy. If direct connections to Pinterest time out, enter your local proxy HTTP port, e.g. http://127.0.0.1:7890; socks5 is not supported, use the HTTP port. Enter direct to force no proxy.',

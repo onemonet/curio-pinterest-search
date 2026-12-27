@@ -114,34 +114,35 @@ function loadSelection(refresh = false): Promise<void> {
 
 async function doLoadSelection(refresh: boolean) {
   notice.value = ''
-  const added: Source[] = []
-  let firstExisting: Source | undefined
   try {
     const items = (await curio.selection.get()).filter(i => i.kind === 'image')
     if (!items.length) { if (!sources.value.length) notice.value = t('error.noSelection'); return }
-    for (const item of items) {
-      const existing = sources.value.find(s => s.itemId === item.id)
-      if (existing) { firstExisting ??= existing; continue }
-      const [thumb, preview] = await Promise.all([
-        curio.item.previewUrl({ id: item.id, size: 256 }),
-        curio.item.previewUrl({ id: item.id, size: 1024 }),
-      ])
-      // Recheck after the await: a parallel path may have added it.
-      const raced = sources.value.find(s => s.itemId === item.id)
-      if (raced) { firstExisting ??= raced; continue }
-      added.push(addSource({
-        name: item.name, thumbUrl: thumb.url, previewUrl: preview.url,
-        width: item.width, height: item.height,
-        itemId: item.id, folders: item.folders.map(f => f.id),
-      }))
-    }
+    await loadItems(items, refresh)
   } catch (e) { notice.value = message(e) }
-  // Entering the plugin searches the current selection right away.
-  const target = added.find(s => s.key === activeKey.value) ?? added[0] ?? firstExisting
+}
+
+/** Add library items (selection or plugin.drop) as sources and search. */
+async function loadItems(items: { id: string; name: string; width: number | null; height: number | null; folders: { id: number }[] }[], refresh = false) {
+  const added: Source[] = []
+  let firstExisting: Source | undefined
+  for (const item of items) {
+    const existing = sources.value.find(s => s.itemId === item.id)
+    if (existing) { firstExisting ??= existing; continue }
+    const [thumb, preview] = await Promise.all([
+      curio.item.previewUrl({ id: item.id, size: 256 }),
+      curio.item.previewUrl({ id: item.id, size: 1024 }),
+    ])
+    const raced = sources.value.find(s => s.itemId === item.id)
+    if (raced) { firstExisting ??= raced; continue }
+    added.push(addSource({
+      name: item.name, thumbUrl: thumb.url, previewUrl: preview.url,
+      width: item.width, height: item.height,
+      itemId: item.id, folders: item.folders.map(f => f.id),
+    }))
+  }
+  const target = added[0] ?? firstExisting
   if (!target) return
   if (refresh && !added.length && target.state !== 'loading') {
-    // Right-click on an already-open window with the same image: switch
-    // to its existing slot and refresh the search instead of duplicating.
     activeKey.value = target.key
     notice.value = ''
     void search(target, 'full')
@@ -400,9 +401,12 @@ async function onDrop(event: DragEvent) {
     if (added.length) selectSource(added[0])
     return
   }
-  // Opaque payload (e.g. dragging from the Curio grid carries a custom
-  // type): the dragged items are the current selection, load those.
-  if (payload.opaque) await loadSelection()
+  // Library-grid drags arrive via the host's plugin.drop event, not HTML5
+  // drop; anything reaching here unparsed is reported, not silently lost.
+  if (payload.opaque) {
+    console.warn('unhandled drop types:', event.dataTransfer?.types)
+    notice.value = t('error.dropUnhandled', { types: [...(event.dataTransfer?.types ?? [])].join(', ') || '?' })
+  }
 }
 function onPaste(event: ClipboardEvent) {
   const files = [...(event.clipboardData?.files ?? [])]
@@ -423,6 +427,20 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   // Right-click action on an already-open window: reload the selection.
   curio.on('plugin.run', () => { void loadSelection(true) })
+  // Dragging library items (or OS files) onto this window: the host
+  // delivers item ids here; HTML5 drop never fires for those drags.
+  curio.on('plugin.drop', ({ data }) => {
+    dragDepth.value = 0
+    void (async () => {
+      try {
+        const items = (await curio.item.getMany({ ids: data.items })).filter(i => i.kind === 'image')
+        if (!items.length) { notice.value = t('error.dropUnhandled', { types: 'plugin.drop' }); return }
+        notice.value = ''
+        await loadItems(items, true)
+      } catch (e) { notice.value = message(e) }
+    })()
+  })
+  curio.on('plugin.dragOver', ({ data }) => { dragDepth.value = data.x != null ? 1 : 0 })
   window.addEventListener('paste', onPaste)
   try {
     const settings = normalizeSettings(await withTimeout(
