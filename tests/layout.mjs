@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  columnsForZoom, cropFromPoints, debounce, isFullCrop, moveCrop, resizeCrop,
+  DEFAULT_CROP, columnsForZoom, cropFromPoints, debounce, isFullCrop, moveCrop, resizeCrop,
 } from '../src/lib/layout.ts'
 
 test('zoom slider maps to masonry column count', () => {
@@ -33,7 +33,8 @@ test('crop corner resize keeps opposite corner and minimum size', () => {
 test('fresh crop from drag points, full-crop detection', () => {
   const drawn = cropFromPoints(0.7, 0.6, 0.2, 0.1)
   assert.ok(Math.abs(drawn.w - 0.5) < 1e-9 && drawn.x === 0.2 && drawn.y === 0.1)
-  assert.equal(isFullCrop({ x: 0, y: 0, w: 1, h: 1 }), true)
+  assert.deepEqual(DEFAULT_CROP, { x: 0, y: 0, w: 1, h: 1 }) // Eagle: frame fills image
+  assert.equal(isFullCrop(DEFAULT_CROP), true)
   assert.equal(isFullCrop({ x: 0.08, y: 0.08, w: 0.84, h: 0.84 }), false)
 })
 

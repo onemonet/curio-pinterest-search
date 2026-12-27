@@ -311,6 +311,7 @@ type Drag =
   | { kind: 'resize'; corner: CropCorner }
   | { kind: 'draw'; startX: number; startY: number }
 let drag: Drag | null = null
+let dragStartCrop: Crop | null = null
 
 function frac(event: PointerEvent) {
   const rect = previewBox.value!.getBoundingClientRect()
@@ -323,6 +324,7 @@ function onCropDown(event: PointerEvent) {
   const source = active.value
   if (!source || event.button !== 0) return
   const p = frac(event)
+  dragStartCrop = { ...source.crop }
   const corner = (event.target as HTMLElement).dataset.corner as CropCorner | undefined
   if (corner) drag = { kind: 'resize', corner }
   else if (p.x >= source.crop.x && p.x <= source.crop.x + source.crop.w &&
@@ -346,8 +348,11 @@ function onCropMove(event: PointerEvent) {
 function onCropUp() {
   const source = active.value
   const wasDragging = drag !== null
+  const changed = source && dragStartCrop &&
+    JSON.stringify(source.crop) !== JSON.stringify(dragStartCrop)
   drag = null
-  if (source && wasDragging) scheduleCropSearch(source)
+  dragStartCrop = null
+  if (source && wasDragging && changed) scheduleCropSearch(source)
 }
 function onCropReset() {
   const source = active.value
@@ -497,7 +502,6 @@ onBeforeUnmount(() => {
                   @click="selectSource(s)">
             <img :src="s.thumbUrl" alt="" draggable="false">
             <span v-if="s.state === 'loading'" class="rail-badge spin">◌</span>
-            <span v-else-if="s.state === 'done'" class="rail-badge">{{ s.results.length }}</span>
             <span class="rail-remove" :title="t('source.remove')" @click.stop="removeSource(s)">×</span>
           </button>
           <button class="rail-add" :title="t('source.add')" @click="fileInput?.click()">+</button>
@@ -681,13 +685,13 @@ onBeforeUnmount(() => {
 .crop-handle { position: absolute; width: 14px; height: 14px; box-sizing: border-box;
   background: transparent; }
 .crop-handle::after { content: ''; position: absolute; inset: 0; border: 3px solid #fff; }
-.crop-handle.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-handle.nw { left: -4px; top: -4px; cursor: nwse-resize; }
 .crop-handle.nw::after { border-right: none; border-bottom: none; border-top-left-radius: 5px; }
-.crop-handle.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-handle.ne { right: -4px; top: -4px; cursor: nesw-resize; }
 .crop-handle.ne::after { border-left: none; border-bottom: none; border-top-right-radius: 5px; }
-.crop-handle.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-handle.sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .crop-handle.sw::after { border-right: none; border-top: none; border-bottom-left-radius: 5px; }
-.crop-handle.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-handle.se { right: -4px; bottom: -4px; cursor: nwse-resize; }
 .crop-handle.se::after { border-left: none; border-top: none; border-bottom-right-radius: 5px; }
 .source-name { margin: 16px 0 2px; font-size: 15px; text-align: center; word-break: break-all; }
 .source-dims { margin: 0; color: var(--text-muted); font-size: 13px; text-align: center; }

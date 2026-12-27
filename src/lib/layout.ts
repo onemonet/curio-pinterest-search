@@ -3,7 +3,8 @@
 // adjustments into automatic searches (no search buttons).
 import type { Crop } from './image.ts'
 
-export const DEFAULT_CROP: Crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 }
+// Eagle default: frame fills the whole image; shrink it to search a region.
+export const DEFAULT_CROP: Crop = { x: 0, y: 0, w: 1, h: 1 }
 export const MIN_CROP = 0.04
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
