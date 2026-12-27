@@ -48,6 +48,7 @@ function addSource(partial: Partial<Source> & { name: string; thumbUrl: string; 
 
 async function loadSelection() {
   notice.value = ''
+  const added: Source[] = []
   try {
     const items = (await curio.selection.get()).filter(i => i.kind === 'image')
     if (!items.length) { notice.value = t('error.noSelection'); return }
@@ -57,19 +58,29 @@ async function loadSelection() {
         curio.item.previewUrl({ id: item.id, size: 256 }),
         curio.item.previewUrl({ id: item.id, size: 1024 }),
       ])
-      addSource({
+      added.push(addSource({
         name: item.name, thumbUrl: thumb.url, previewUrl: preview.url,
         itemId: item.id, folders: item.folders.map(f => f.id),
-      })
+      }))
     }
   } catch (e) { notice.value = message(e) }
+  // Entering the plugin (or clicking 载入选中图片) searches right away.
+  const target = added.find(s => s.key === activeKey.value) ?? added[0]
+  if (target) { activeKey.value = target.key; crop.value = null; void search(target, false) }
 }
 
 function addFiles(files: FileList | File[]) {
+  const added: Source[] = []
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue
     const url = URL.createObjectURL(file)
-    addSource({ name: file.name, thumbUrl: url, previewUrl: url, blob: file })
+    added.push(addSource({ name: file.name, thumbUrl: url, previewUrl: url, blob: file }))
+  }
+  // First local files with nothing searched yet: search immediately.
+  if (added.length && sources.value.every(s => s.state === 'idle')) {
+    activeKey.value = added[0].key
+    crop.value = null
+    void search(added[0], false)
   }
 }
 
@@ -86,6 +97,7 @@ async function sourceBlob(source: Source): Promise<Blob> {
 }
 
 async function search(source: Source, useCrop: boolean) {
+  if (source.state === 'loading') return
   source.state = 'loading'
   source.error = ''
   try {

@@ -4,16 +4,9 @@
 import { curio } from '../curio.ts'
 import { helperProgram, LIMITS } from './config.ts'
 import { normalizeSettings } from './settings.ts'
-import { parseSearchBody, originalCandidates, safeImageUrl, type SearchPage } from './engine.ts'
+import { parseSearchBody, parseHelperReply, originalCandidates, safeImageUrl, type HelperReply, type SearchPage } from './engine.ts'
 import { t } from './i18n.ts'
 
-interface HelperReply {
-  ok: boolean
-  status?: number
-  error?: string
-  body?: unknown
-  results?: { url: string; status: number; finalUrl: string }[]
-}
 
 let programCache: Promise<string> | null = null
 function program(): Promise<string> {
@@ -25,6 +18,7 @@ function program(): Promise<string> {
   })()
   return programCache
 }
+
 
 async function runHelper(payload: Record<string, unknown>): Promise<HelperReply> {
   const prog = await program()
@@ -47,12 +41,13 @@ async function runHelper(payload: Record<string, unknown>): Promise<HelperReply>
   } catch (e) {
     throw new Error(t('error.helperRun', { message: e instanceof Error ? e.message : String(e) }))
   }
-  const line = stdout.trim().split('\n').filter(Boolean).pop() ?? ''
-  try {
-    return JSON.parse(line) as HelperReply
-  } catch {
-    throw new Error(t('error.helperRun', { message: stdout.slice(0, 200) || 'no output' }))
-  }
+  const reply = parseHelperReply(stdout)
+  if (reply) return reply
+  const head = stdout.slice(0, 120)
+  const tail = stdout.length > 240 ? '…' + stdout.slice(-120) : ''
+  throw new Error(t('error.helperRun', {
+    message: `unparsable helper output (${stdout.length} chars): ${head}${tail}` || 'no output',
+  }))
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

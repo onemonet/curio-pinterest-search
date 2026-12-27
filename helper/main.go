@@ -12,7 +12,9 @@
 // Optional "proxy":"http://127.0.0.1:7890" (plugin settings) overrides the
 // env vars and the Windows system proxy; "direct" forces no proxy.
 // stdout one JSON object:
-//   search: {"ok":true,"status":200,"body":{...pinterest json...}}
+//   search: {"ok":true,"status":200,"body":{trimmed pinterest json}} — only
+//   the fields the page engine uses; the raw body (~174 pins) is large
+//   enough that Curio process.run stdout truncation broke JSON.parse.
 //   probe:  {"ok":true,"results":[{"url":"...","status":200,"finalUrl":"..."}]}
 //   error:  {"ok":false,"error":"...","status":401}
 package main
@@ -98,7 +100,7 @@ func search(client *http.Client, req request) {
 	if _, err := part.Write(img); err != nil {
 		fail(0, err.Error())
 	}
-	for _, kv := range [][2]string{{"x", "0"}, {"y", "0"}, {"w", "1"}, {"h", "1"}, {"page_size", "200"}} {
+	for _, kv := range [][2]string{{"x", "0"}, {"y", "0"}, {"w", "1"}, {"h", "1"}, {"page_size", "100"}} {
 		_ = w.WriteField(kv[0], kv[1])
 	}
 	if err := w.Close(); err != nil {
@@ -125,12 +127,52 @@ func search(client *http.Client, req request) {
 	if resp.StatusCode != http.StatusOK {
 		fail(resp.StatusCode, fmt.Sprintf("Pinterest HTTP %d", resp.StatusCode))
 	}
-	var parsed any
-	if err := json.Unmarshal(body, &parsed); err != nil {
+	trimmed, err := trimSearchBody(body)
+	if err != nil {
 		fail(resp.StatusCode, "Pinterest returned non-JSON response")
 	}
-	out, _ := json.Marshal(map[string]any{"ok": true, "status": resp.StatusCode, "body": parsed})
+	out, _ := json.Marshal(map[string]any{"ok": true, "status": resp.StatusCode, "body": trimmed})
 	fmt.Println(string(out))
+}
+
+
+// pinFields are the only per-pin fields src/lib/engine.ts reads. Returning
+// the raw Pinterest body made stdout huge and Curio's process.run wait-mode
+// stdout appears capped, truncating the JSON. Trimming cuts >80%.
+var pinFields = []string{
+	"id", "pin_id", "title", "link", "pin_url",
+	"image_medium_url", "image_large_url", "image_square_url",
+	"image_medium_size_pixels", "image_large_size_pixels",
+}
+
+func trimSearchBody(body []byte) (any, error) {
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, k := range []string{"status", "bookmark"} {
+		if v, ok := raw[k]; ok {
+			out[k] = v
+		}
+	}
+	data, _ := raw["data"].([]any)
+	pins := make([]any, 0, len(data))
+	for _, item := range data {
+		pin, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		trimmed := map[string]any{}
+		for _, k := range pinFields {
+			if v, ok := pin[k]; ok && v != nil && v != "" {
+				trimmed[k] = v
+			}
+		}
+		pins = append(pins, trimmed)
+	}
+	out["data"] = pins
+	return out, nil
 }
 
 func probe(client *http.Client, urls []string) {

@@ -92,3 +92,41 @@ export function originalCandidates(src: string): string[] {
     return c.href
   })
 }
+
+export interface HelperReply {
+  ok: boolean
+  status?: number
+  error?: string
+  body?: unknown
+  results?: { url: string; status: number; finalUrl: string }[]
+}
+
+/** Parse helper stdout defensively: whole output, last line, then the
+ *  first balanced {...} slice (in case the host adds noise around it). */
+export function parseHelperReply(stdout: string): HelperReply | null {
+  const text = stdout.trim()
+  if (!text) return null
+  const candidates = [text, text.split('\n').filter(Boolean).pop() ?? '']
+  const start = text.indexOf('{')
+  if (start >= 0) {
+    let depth = 0, inString = false, escaped = false
+    for (let i = start; i < text.length; i++) {
+      const c = text[i]
+      if (escaped) { escaped = false; continue }
+      if (c === '\\') { escaped = true; continue }
+      if (c === '"') inString = !inString
+      else if (!inString && c === '{') depth++
+      else if (!inString && c === '}' && --depth === 0) {
+        candidates.push(text.slice(start, i + 1))
+        break
+      }
+    }
+  }
+  for (const c of candidates) {
+    try {
+      const v = JSON.parse(c) as HelperReply
+      if (v && typeof v === 'object' && 'ok' in v) return v
+    } catch { /* try next */ }
+  }
+  return null
+}

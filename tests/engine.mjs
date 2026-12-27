@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizePins, parseSearchBody, pinPageUrl, safeImageUrl, originalCandidates } from '../src/lib/engine.ts'
+import { normalizePins, parseSearchBody, parseHelperReply, pinPageUrl, safeImageUrl, originalCandidates } from '../src/lib/engine.ts'
 import { helperProgram } from '../src/lib/config.ts'
 import { catalogs } from '../src/lib/i18n.ts'
 
@@ -60,4 +60,26 @@ test('zh/en 文案键与占位符一致', () => {
     const ph = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
     assert.deepEqual(ph(catalogs.en[key]), ph(catalogs['zh-CN'][key]), key)
   }
+})
+
+
+test('parseHelperReply 防御性解析', () => {
+  assert.equal(parseHelperReply('{"ok":true,"status":200}').ok, true)
+  assert.equal(parseHelperReply('noise line\n{"ok":false,"error":"x"}').error, 'x')
+  assert.equal(parseHelperReply('prefix {"ok":true,"body":{"a":"} not end"}} suffix').body.a, '} not end')
+  assert.equal(parseHelperReply('{"ok":true,"body":{"annotations":[]'), null)
+  assert.equal(parseHelperReply(''), null)
+})
+
+test('parseSearchBody 接受助手裁剪后的 body', () => {
+  const page = parseSearchBody({ status: 'success', bookmark: 'NEXT', data: [
+    { id: 123, title: 'A', link: 'https://example.com/a',
+      image_medium_url: 'https://i.pinimg.com/736x/a.jpg',
+      image_large_url: 'https://i.pinimg.com/originals/a.jpg',
+      image_square_url: 'https://i.pinimg.com/236x/a.jpg',
+      image_medium_size_pixels: { width: 736, height: 1000 } },
+  ] })
+  assert.equal(page.results.length, 1)
+  assert.equal(page.results[0].largeUrl, 'https://i.pinimg.com/originals/a.jpg')
+  assert.equal(page.bookmark, 'NEXT')
 })
