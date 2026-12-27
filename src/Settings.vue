@@ -49,7 +49,7 @@ onUnmounted(() => clearTimeout(timer))
 </template>
 
 <style scoped>
-.settings { display: flex; flex-direction: column; gap: 8px; padding: 16px; max-width: 520px; }
+.settings { height: 100%; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 16px; max-width: 520px; }
 .settings label { font-weight: 600; }
 .hint { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .status { margin: 0; color: var(--text-muted); font-size: 13px; min-height: 1em; }

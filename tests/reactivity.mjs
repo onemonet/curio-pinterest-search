@@ -39,6 +39,6 @@ test('mutating through the returned source reference re-renders without a click'
 
 test('App.vue keeps the proxy-return and proxy-resolve guards', () => {
   const app = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
-  assert.match(app, /return sources\.value\[sources\.value\.length - 1\]/)
+  assert.match(app, /return sources\.value\.find\(x => x\.key === stored\.key\)/)
   assert.match(app, /const source = sources\.value\.find\(s => s\.key === input\.key\)/)
 })

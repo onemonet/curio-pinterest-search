@@ -16,12 +16,14 @@ import {
 } from './lib/layout.ts'
 import { DEFAULT_ZOOM, normalizeSettings } from './lib/settings.ts'
 import { SearchCancelledError, withTimeout } from './lib/timeout.ts'
+import { sourceIdentityKey, upsertSource, type SourceIdentity } from './lib/sources.ts'
 import type { MessageKey } from './locales/zh-CN.ts'
 
 type SearchMode = 'full' | 'crop'
 
 interface Source {
   key: string
+  identity: string
   name: string
   thumbUrl: string
   previewUrl: string
@@ -74,18 +76,22 @@ function cancelSearch(source: Source) {
   controllers.get(source.key)?.abort()
 }
 
-function addSource(partial: Partial<Source> & { name: string; thumbUrl: string; previewUrl: string }) {
+function addSource(partial: Partial<Source> & SourceIdentity & { thumbUrl: string; previewUrl: string }) {
+  const identity = sourceIdentityKey(partial)
   const source: Source = {
-    key: 's' + (++seq), width: null, height: null, crop: { ...DEFAULT_CROP },
+    key: 's' + (++seq), identity, width: null, height: null, crop: { ...DEFAULT_CROP },
     results: [], bookmark: '', state: 'idle', error: '',
     stage: 'stage.uploading', detail: '', startedAt: 0, pendingMode: null, ...partial,
   }
-  sources.value.push(source)
-  if (!activeKey.value) activeKey.value = source.key
+  // Dedupe centrally: selection auto-load and the plugin.run event that
+  // opens the window can race, and right-clicking the same image again
+  // must reuse its slot, never add a second copy.
+  const { source: stored } = upsertSource(sources.value, source)
+  if (!activeKey.value) activeKey.value = stored.key
   // Return the reactive proxy, not the raw object: mutations through the raw
   // reference (state/results in search) bypass Vue tracking and the view
   // would only update on the next unrelated re-render (e.g. a click).
-  return sources.value[sources.value.length - 1]
+  return sources.value.find(x => x.key === stored.key) ?? stored
 }
 
 function selectSource(source: Source) {
@@ -96,7 +102,17 @@ function selectSource(source: Source) {
   if (source.state === 'idle') void search(source, 'full')
 }
 
-async function loadSelection() {
+let selectionLoad: Promise<void> | null = null
+function loadSelection(refresh = false): Promise<void> {
+  // Coalesce concurrent loads: on window open the mount auto-load and the
+  // plugin.run event can fire together; both used to pass the existing
+  // check before either awaited preview URLs, adding the image twice.
+  if (selectionLoad) return selectionLoad
+  selectionLoad = doLoadSelection(refresh).finally(() => { selectionLoad = null })
+  return selectionLoad
+}
+
+async function doLoadSelection(refresh: boolean) {
   notice.value = ''
   const added: Source[] = []
   let firstExisting: Source | undefined
@@ -110,6 +126,9 @@ async function loadSelection() {
         curio.item.previewUrl({ id: item.id, size: 256 }),
         curio.item.previewUrl({ id: item.id, size: 1024 }),
       ])
+      // Recheck after the await: a parallel path may have added it.
+      const raced = sources.value.find(s => s.itemId === item.id)
+      if (raced) { firstExisting ??= raced; continue }
       added.push(addSource({
         name: item.name, thumbUrl: thumb.url, previewUrl: preview.url,
         width: item.width, height: item.height,
@@ -119,7 +138,14 @@ async function loadSelection() {
   } catch (e) { notice.value = message(e) }
   // Entering the plugin searches the current selection right away.
   const target = added.find(s => s.key === activeKey.value) ?? added[0] ?? firstExisting
-  if (target) selectSource(target)
+  if (!target) return
+  if (refresh && !added.length && target.state !== 'loading') {
+    // Right-click on an already-open window with the same image: switch
+    // to its existing slot and refresh the search instead of duplicating.
+    activeKey.value = target.key
+    notice.value = ''
+    void search(target, 'full')
+  } else selectSource(target)
 }
 
 function addFiles(files: FileList | File[]) {
@@ -127,7 +153,7 @@ function addFiles(files: FileList | File[]) {
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue
     const url = URL.createObjectURL(file)
-    added.push(addSource({ name: file.name, thumbUrl: url, previewUrl: url, blob: file }))
+    added.push(addSource({ name: file.name, size: file.size, modified: file.lastModified, thumbUrl: url, previewUrl: url, blob: file }))
   }
   // Dropped/pasted/picked images become current and search immediately.
   if (added.length) selectSource(added[0])
@@ -231,7 +257,7 @@ async function research(pin: Pin) {
   try {
     const blob = await curio.net.request({ url: pin.largeUrl, as: 'bytes' }) as Blob
     const url = URL.createObjectURL(blob)
-    const source = addSource({ name: pin.title || 'Pinterest ' + pin.id, thumbUrl: url, previewUrl: url, blob })
+    const source = addSource({ name: pin.title || 'Pinterest ' + pin.id, origin: 'pin:' + pin.id, thumbUrl: url, previewUrl: url, blob })
     selectSource(source)
   } catch (e) { notice.value = message(e) }
 }
@@ -355,18 +381,18 @@ async function onDrop(event: DragEvent) {
   const payload = parseDrop(event.dataTransfer)
   if (payload.files.length) { addFiles(payload.files); return }
   const jobs = [
-    ...payload.filePaths.map(path => loadDroppedImage('readFile', path)),
-    ...payload.urls.map(url => loadDroppedImage('fetchImage', url)),
+    ...payload.filePaths.map(path => ({ origin: path, job: loadDroppedImage('readFile', path) })),
+    ...payload.urls.map(url => ({ origin: url, job: loadDroppedImage('fetchImage', url) })),
   ]
   if (jobs.length) {
     notice.value = ''
     const added: Source[] = []
-    for (const job of jobs) {
+    for (const { origin, job } of jobs) {
       try {
         const img = await job
         const url = URL.createObjectURL(img.blob)
         added.push(addSource({
-          name: img.name, thumbUrl: url, previewUrl: url,
+          name: img.name, origin, thumbUrl: url, previewUrl: url,
           width: img.width, height: img.height, blob: img.blob,
         }))
       } catch (e) { notice.value = message(e) }
@@ -396,7 +422,7 @@ onMounted(async () => {
   ticker = setInterval(() => { if (sources.value.some(x => x.state === 'loading')) now.value = Date.now() }, 250)
   window.addEventListener('keydown', onKey)
   // Right-click action on an already-open window: reload the selection.
-  curio.on('plugin.run', () => { void loadSelection() })
+  curio.on('plugin.run', () => { void loadSelection(true) })
   window.addEventListener('paste', onPaste)
   try {
     const settings = normalizeSettings(await withTimeout(
@@ -584,7 +610,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.shell { display: flex; flex-direction: column; height: 100vh; position: relative;
+.shell { display: flex; flex-direction: column; height: 100%; max-height: 100dvh; overflow: hidden; position: relative;
   background: var(--panel); color: var(--text); }
 .zoom-float { position: absolute; top: 10px; right: 14px; z-index: 30;
   padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
@@ -596,10 +622,11 @@ onBeforeUnmount(() => {
   cursor: pointer; padding: 2px 5px; line-height: 1; }
 .zoom-btn:hover { color: var(--text); }
 
-.layout { flex: 1; display: grid; grid-template-columns: 60px 360px 1fr; min-height: 0; }
+.layout { flex: 1; display: grid; grid-template-columns: 60px 360px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; }
 
 /* far-left 1:1 rail */
-.rail { border-right: 1px solid var(--border); min-height: 0; }
+.rail { border-right: 1px solid var(--border); min-height: 0; overflow: hidden; }
 .rail-list { display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 10px 0; overflow-y: auto; height: 100%; box-sizing: border-box; }
 .rail-thumb { position: relative; width: 44px; height: 44px; flex: none; padding: 0;
@@ -625,10 +652,11 @@ onBeforeUnmount(() => {
 
 /* middle preview + crop */
 .preview-pane { border-right: 1px solid var(--border); padding: 18px 16px; overflow-y: auto;
+  min-height: 0; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; }
 .preview-box { position: relative; display: inline-block; max-width: 100%;
   user-select: none; touch-action: none; cursor: crosshair; line-height: 0; }
-.preview-box img { max-width: 100%; max-height: calc(100vh - 240px); display: block;
+.preview-box img { max-width: 100%; max-height: calc(100dvh - 240px); display: block;
   border-radius: 10px; -webkit-user-drag: none; }
 .crop-shade { position: absolute; border: 2px solid #fff; border-radius: 4px;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45); cursor: move; box-sizing: border-box; }
@@ -648,7 +676,8 @@ onBeforeUnmount(() => {
 .crop-hint { margin: 14px 0 0; color: var(--text-muted); font-size: 12px; text-align: center; }
 
 /* right results */
-.results-pane { overflow-y: auto; padding: 52px 14px 14px; min-width: 0; }
+.results-pane { overflow-y: auto; overflow-x: hidden; padding: 52px 14px 14px;
+  min-width: 0; min-height: 0; box-sizing: border-box; }
 .masonry { column-gap: 12px; }
 .pin { break-inside: avoid; margin: 0 0 12px; position: relative; border-radius: 12px;
   overflow: hidden; background: var(--surface-2); }

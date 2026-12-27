@@ -43,6 +43,6 @@
   --p-togglebutton-checked-color: var(--accent);
   --p-message-error-color: var(--danger);
   --p-message-error-background: var(--danger-subtle);
-html, body { margin: 0; height: 100%; background: var(--panel); color: var(--text);
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--panel); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
-#root { height: 100%; }
+#root { height: 100%; overflow: hidden; }
