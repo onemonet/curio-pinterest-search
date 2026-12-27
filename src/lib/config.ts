@@ -1,7 +1,7 @@
 // Single source for cross-module constants. plugin.json mirrors PLUGIN_ID /
 // PERMISSIONS / NETWORK_HOSTS; scripts/release.mjs asserts they stay in sync.
 export const PLUGIN_ID = 'net.onemo.pinterest-search'
-export const VERSION = '0.1.3'
+export const VERSION = '0.1.4'
 export const PERMISSIONS = ['library.read', 'metadata.read', 'files.read', 'files.write', 'network', 'exec', 'ui'] as const
 export const NETWORK_HOSTS = ['api.pinterest.com', '*.pinimg.com', 'www.pinterest.com'] as const
 export const LIMITS = {

@@ -58,7 +58,10 @@ function addSource(partial: Partial<Source> & { name: string; thumbUrl: string; 
   }
   sources.value.push(source)
   if (!activeKey.value) activeKey.value = source.key
-  return source
+  // Return the reactive proxy, not the raw object: mutations through the raw
+  // reference (state/results in search) bypass Vue tracking and the view
+  // would only update on the next unrelated re-render (e.g. a click).
+  return sources.value[sources.value.length - 1]
 }
 
 async function loadSelection() {
@@ -112,7 +115,10 @@ async function sourceBlob(source: Source): Promise<Blob> {
   throw new Error(t('error.notImage'))
 }
 
-async function search(source: Source, useCrop: boolean) {
+async function search(input: Source, useCrop: boolean) {
+  // Always mutate through the reactive proxy in the array, never a raw
+  // object reference a caller may still hold.
+  const source = sources.value.find(s => s.key === input.key) ?? input
   if (source.state === 'loading') return
   const controller = new AbortController()
   controllers.set(source.key, controller)
